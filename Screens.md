@@ -165,3 +165,115 @@ The **LoginScreen** provides the authentication interface for the application. U
           navigation.navigate("Nostrlivery");
       }
   }).catch(e => { console.log(e) });
+
+### 2. Authentication Process
+
+- **User Input**:
+  - The user enters their private key (`nsec`) in a secure text input field.
+
+- **Profile Retrieval**:
+  - The `authenticate` function is triggered by the "Enter" button.
+  - It performs the following steps:
+    1. Stores the inputted `nsec` in `StorageService`.
+    2. Decodes the `nsec` to extract the public key using `nip19.decode` and `getPublicKey`.
+    3. Sends a query to the node via `NodeService.queryEvent` to fetch the user's profile.
+    4. **If a profile is retrieved**:
+       - Stores the profile in `StorageService`.
+       - Navigates the user to the **Nostrlivery** screen.
+    5. **If no profile is retrieved**:
+       - Removes the invalid `nsec` from `StorageService`.
+       - Displays an error message using `react-native-toast-message`.
+
+- **Code**:
+  ```typescript
+  const authenticate = async () => {
+      await storageService.set(StoredKey.NSEC, nsecInput);
+
+      const profile = await nodeService.queryEvent({
+          kinds: [0],
+          authors: [getPublicKey(nip19.decode(nsecInput).data as Uint8Array)],
+      });
+
+      if (!isEmpty(profile)) {
+          await storageService.set(StoredKey.PROFILE, profile);
+          navigation.navigate("Nostrlivery");
+      } else {
+          await storageService.remove(StoredKey.NSEC);
+          Toast.show({
+              type: "error",
+              text1: "Failed to login",
+          });
+      }
+  };
+
+### 3. UI Rendering
+
+The **LoginScreen** renders the following UI elements:
+
+1. **Header Text**:
+   - A bold and large header displaying "Login" at the top of the screen.
+
+2. **Label for Input**:
+   - A label prompting the user to enter their private key (`nsec`).
+
+3. **TextInput Field**:
+   - A secure text input field for entering the private key.
+   - The field updates the `nsecInput` state with the user's input.
+
+4. **Action Button**:
+   - A purple button labeled "Enter".
+   - When pressed, it triggers the `authenticate` function to validate the input and navigate accordingly.
+
+#### **Complete UI Code**:
+```typescript
+return (
+    <View style={styles.container}>
+        {/* Header */}
+        <Text style={{ fontWeight: "bold", fontSize: 20, marginBottom: "2%" }}>
+            Login
+        </Text>
+        
+        {/* Input Label */}
+        <Text style={styles.label}>Enter your nsec</Text>
+        
+        {/* Text Input */}
+        <TextInput
+            style={styles.input}
+            onChangeText={onChangeNsecInput}
+            secureTextEntry={true}
+        />
+        
+        {/* Submit Button */}
+        <ActionButton
+            title={"Enter"}
+            color={"purple"}
+            onPress={authenticate}
+        />
+    </View>
+);
+
+### 4. Styling
+
+The `LoginScreen` component uses minimal styling to provide a clean and simple layout for the user interface. Below is the breakdown of the styles applied:
+
+#### **Styling Definitions**
+```typescript
+const styles = StyleSheet.create({
+    container: {
+        marginBottom: 16,        // Adds spacing at the bottom of the container
+        margin: "2%",           // Adds consistent margins on all sides
+        marginTop: "25%",       // Centers the content vertically
+    },
+    label: {
+        marginBottom: 8,        // Adds spacing below the label
+        fontWeight: "bold",     // Makes the label text bold
+    },
+    input: {
+        borderWidth: 1,         // Adds a 1-pixel border
+        borderColor: "#ccc",    // Sets the border color to a light gray
+        borderRadius: 5,        // Rounds the corners of the input field
+        padding: 10,            // Adds internal spacing inside the input
+        fontSize: 16,           // Sets the font size for the text input
+        marginBottom: "2%",     // Adds spacing below the input field
+    },
+});
