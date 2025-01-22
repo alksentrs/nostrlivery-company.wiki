@@ -251,6 +251,7 @@ return (
         />
     </View>
 );
+```
 
 ### 4. Styling
 
@@ -277,3 +278,4 @@ const styles = StyleSheet.create({
         marginBottom: "2%",     // Adds spacing below the input field
     },
 });
+```
