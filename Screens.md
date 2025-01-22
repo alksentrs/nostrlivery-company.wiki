@@ -279,3 +279,314 @@ const styles = StyleSheet.create({
     },
 });
 ```
+# MenuScreen Component Documentation
+
+## Overview
+
+The **MenuScreen** component provides an interface for managing menu items. It allows users to view, add, edit, and remove menu items while syncing changes with the backend using Nostr events. Menu items are displayed in categories for better organization.
+
+---
+
+## Key Features
+
+1. **Menu Management**:
+   - View menu items grouped by categories.
+   - Add new menu items.
+   - Edit existing menu items.
+   - Remove menu items with a confirmation dialog.
+
+2. **Backend Integration**:
+   - Syncs menu updates with the backend using signed Nostr events.
+   - Retrieves menu data from the backend on component mount.
+
+3. **Local Data Storage**:
+   - Saves and retrieves menu data from `StorageService`.
+
+4. **Dynamic Rendering**:
+   - Dynamically updates the menu list on changes such as additions, edits, or deletions.
+
+---
+
+## Code Analysis
+
+### Strengths
+
+1. **Category Grouping**:
+   - Uses the `groupBy` utility to organize menu items by their categories for easier navigation.
+
+2. **Navigation Integration**:
+   - Redirects to the "Menu Item" screen for adding or editing items.
+
+3. **Data Synchronization**:
+   - Ensures that menu updates are synced with both local storage and the backend.
+
+4. **User Feedback**:
+   - Displays a confirmation dialog before removing a menu item.
+
+---
+
+### Potential Improvements
+
+1. **Index Management**:
+   - The current approach of assigning indices to menu items dynamically in the `useEffect` hook is fragile. A more robust unique identifier (e.g., UUID) should be used.
+
+2. **Error Handling**:
+   - Missing error handling for asynchronous operations such as data fetching and syncing.
+
+3. **UI Enhancements**:
+   - Add a loading spinner during data fetching.
+   - Display a placeholder or message when the menu is empty.
+
+4. **Code Organization**:
+   - Extract repetitive logic, such as assigning indices and updating menus, into reusable functions.
+
+---
+
+## Flow of Operations
+
+### 1. Component Initialization
+
+- **Retrieve Menu Data**:
+  - On component mount, fetches the menu data from the backend using the user's private key (`nsec`) and stores it in local storage.
+  - **Code**:
+    ```typescript
+    useEffect(() => {
+        const nsec = storageService.get(StoredKey.NSEC).then(nsec => {
+            nodeService.queryEvent({
+                kinds: [30000],
+                authors: [getPublicKey(nip19.decode(nsec).data as Uint8Array)]
+            }).then(menu => {
+                menu.forEach((i: any, index: number) => i.index = index); // Temporary index assignment
+                setMenu(menu);
+                storageService.set(StoredKey.MENU, menu);
+            });
+        });
+    }, []);
+    ```
+
+- **Handle Navigation Back**:
+  - Reloads menu data from local storage when navigating back to this screen.
+  - **Code**:
+    ```typescript
+    useEffect(() => {
+        if (isNavigation) {
+            storageService.get(StoredKey.MENU).then((menu) => {
+                menu.forEach((i: any, index: number) => i.index = index);
+                setMenu(menu);
+            });
+        }
+    });
+    ```
+
+---
+
+### 2. Menu Item Removal
+
+- **Confirmation Dialog**:
+  - Displays a confirmation dialog before removing an item.
+  - **Code**:
+    ```typescript
+    const removeAlert = async (name: string, index: number) => {
+        Alert.alert('Remove Item', 'Are you sure you want to remove the item ' + name + '?', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'OK', onPress: () => remove(index) },
+        ]);
+    };
+    ```
+
+- **Remove Item**:
+  - Removes the item from the menu, updates the backend, and refreshes the local data.
+  - **Code**:
+    ```typescript
+    const remove = async (index: number) => {
+        if (index > -1) {
+            menu.splice(index, 1);
+        }
+        const nsec = await storageService.get(StoredKey.NSEC);
+        const menuUpdateEvent = nostrService.signNostrEvent(nsec, 30000, [["n", "menu"]], menu);
+        const event = nostrService.signNostrliveryEvent(nsec, "PUBLISH_EVENT", { event: menuUpdateEvent });
+        await nodeService.postEvent(event);
+        await storageService.set(StoredKey.MENU, menu);
+        setMenu(menu);
+        forceUpdate();
+    };
+    ```
+
+---
+
+### 3. Menu Item Editing
+
+- Navigates to the "Menu Item" screen with the selected item's index.
+- **Code**:
+  ```typescript
+  const edit = async (index: number) => {
+      navigation.navigate("Menu Item", { index });
+  };
+```
+
+### 4. Adding a New Item
+
+The `MenuScreen` component allows users to navigate to the **Menu Item Screen** to add a new menu item.
+
+- **Functionality**:
+  - Displays an **ActionButton** at the bottom of the screen.
+  - Clicking the button triggers navigation to the "Menu Item" screen for adding a new item.
+
+- **Code**:
+  ```typescript
+  <ActionButton
+      title={"Add Item"}                  // Button label
+      color={"purple"}                    // Button color
+      onPress={() => navigation.navigate("Menu Item")} // Navigation to "Menu Item" screen
+  />
+```
+
+### 5. UI Rendering
+
+The `MenuScreen` dynamically renders menu items grouped by their categories. It uses `List.Section` and `List.Item` components for structured and visually appealing layouts. Below is a detailed explanation of the UI rendering process:
+
+---
+
+#### **Grouped Menu Display**
+- **Grouping Logic**:
+  - The `groupBy` utility is used to organize menu items by their categories.
+  - Example:
+    ```typescript
+    const categories = groupBy(menu, "Categories");
+    ```
+
+- **Iterating Over Categories**:
+  - Each category is rendered as a section with a subheader. The menu items within the category are displayed as a list.
+  - Example:
+    ```typescript
+    {Object.keys(categories).map((category: string) =>
+        <>
+            <List.Subheader>{category}</List.Subheader>
+            {categories[category].map((i: any) =>
+                <List.Item
+                    key={i.index}
+                    title={i["Name"] + " - " + i["Price"]}
+                    description={i["Description"]}
+                    left={() => <Image style={{ width: 60, height: 60 }} source={{ uri: i["Image URL"] }} />}
+                    right={() =>
+                        <>
+                            <TouchableOpacity style={{ marginRight: '2%' }} onPress={() => edit(i.index)}>
+                                <List.Icon icon="pencil" />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => removeAlert(i["Name"], i.index)}>
+                                <List.Icon icon="delete" />
+                            </TouchableOpacity>
+                        </>
+                    }
+                />
+            )}
+        </>
+    )}
+    ```
+
+---
+
+#### **Components Breakdown**
+
+1. **List.Section**:
+   - Groups all categories and menu items.
+   - Example:
+     ```typescript
+     <List.Section>
+         {/* Category and items rendering */}
+     </List.Section>
+     ```
+
+2. **List.Subheader**:
+   - Displays the category name as a subheader for each group of menu items.
+   - Example:
+     ```typescript
+     <List.Subheader>{category}</List.Subheader>
+     ```
+
+3. **List.Item**:
+   - Displays individual menu items with the following details:
+     - **Title**: Combines the item's name and price.
+     - **Description**: A brief description of the menu item.
+     - **Left Icon**: An image of the menu item.
+     - **Right Actions**: Edit and delete buttons.
+   - Example:
+     ```typescript
+     <List.Item
+         key={i.index}
+         title={i["Name"] + " - " + i["Price"]}
+         description={i["Description"]}
+         left={() => <Image style={{ width: 60, height: 60 }} source={{ uri: i["Image URL"] }} />}
+         right={() =>
+             <>
+                 <TouchableOpacity style={{ marginRight: '2%' }} onPress={() => edit(i.index)}>
+                     <List.Icon icon="pencil" />
+                 </TouchableOpacity>
+                 <TouchableOpacity onPress={() => removeAlert(i["Name"], i.index)}>
+                     <List.Icon icon="delete" />
+                 </TouchableOpacity>
+             </>
+         }
+     />
+     ```
+
+4. **ActionButton**:
+   - Provides a button to add a new menu item.
+   - Example:
+     ```typescript
+     <ActionButton
+         title={"Add Item"}
+         color={"purple"}
+         onPress={() => navigation.navigate("Menu Item")}
+     />
+     ```
+
+---
+
+#### **Styling**
+- **Layout**:
+  - The component uses a simple layout with consistent margins to ensure a clean display.
+  - Example:
+    ```typescript
+    <View style={{ margin: '2%' }}>
+        {/* Menu rendering */}
+    </View>
+    ```
+
+- **Image**:
+  - The item's image is styled with fixed dimensions for uniformity:
+    ```typescript
+    <Image style={{ width: 60, height: 60 }} source={{ uri: i["Image URL"] }} />
+    ```
+
+- **Right Actions**:
+  - The edit and delete buttons are styled with spacing to ensure they don't overlap:
+    ```typescript
+    <TouchableOpacity style={{ marginRight: '2%' }} onPress={() => edit(i.index)}>
+        <List.Icon icon="pencil" />
+    </TouchableOpacity>
+    ```
+
+---
+
+#### **Complete UI Example**
+Here’s the complete rendering logic for the `MenuScreen`:
+
+```typescript
+return (
+    <View style={{ margin: '2%' }}>
+        {menu && <List.Section>
+            {Object.keys(categories).map((category: string) =>
+                <>
+                    <List.Subheader>{category}</List.Subheader>
+                    {categories[category].map((i: any) =>
+                        <List.Item
+                            key={i.index}
+                            title={i["Name"] + " - " + i["Price"]}
+                            description={i["Description"]}
+                            left={() => <Image style={{ width: 60, height: 60 }} source={{ uri: i["Image URL"] }} />}
+                            right={() =>
+                                <>
+                                    <TouchableOpacity style={{ marginRight: '2%' }} onPress={() => edit(i.index
+```
+
