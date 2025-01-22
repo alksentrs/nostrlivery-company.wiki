@@ -82,4 +82,86 @@ The **Home Screen** serves as the entry point for the company app. Its primary r
       }
       setProfile(data);
   });
+  ```
 
+# LoginScreen Component Documentation
+
+## Overview
+
+The **LoginScreen** provides the authentication interface for the application. Users input their private key (`nsec`) to authenticate and retrieve their profile using the Nostr protocol. The component manages navigation to other screens based on authentication status.
+
+---
+
+## Code Analysis
+
+### Key Features
+
+1. **Authentication**:
+   - Accepts a private key (`nsec`) input from the user.
+   - Verifies the key against the Nostr relay node.
+   - If successful, stores the profile in `StorageService` and navigates to the **Nostrlivery** screen.
+
+2. **Pre-authentication Checks**:
+   - Checks for the presence of the node's public key (`NODE_NPUB`).
+     - If missing, navigates to the **NodeSelectionScreen**.
+   - Checks for an existing user profile (`PROFILE`).
+     - If present, navigates directly to the **Nostrlivery** screen.
+
+3. **Error Feedback**:
+   - Displays an error message using `react-native-toast-message` if authentication fails.
+
+4. **UI Components**:
+   - A secure text input for entering the private key.
+   - A button to trigger the authentication process.
+
+---
+
+### Strengths
+
+1. **Dynamic Navigation**:
+   - Automatically redirects users to the appropriate screen based on their authentication status.
+
+2. **Secure Input Handling**:
+   - Uses a secure text input field for entering private keys.
+
+3. **Feedback Mechanism**:
+   - Notifies users of authentication failures through a toast message.
+
+---
+
+### Potential Improvements
+
+1. **Error Handling**:
+   - Add error handling for network failures during authentication.
+
+2. **Input Validation**:
+   - Validate the format of the `nsec` key before making a backend request to improve efficiency.
+
+3. **Loading Indicator**:
+   - Add a loading spinner to indicate ongoing authentication operations.
+
+---
+
+## Flow of Operations
+
+### 1. Pre-authentication Checks
+
+- The component performs two asynchronous checks during initialization:
+  1. Verifies the presence of the node's public key (`NODE_NPUB`) in `StorageService`:
+     - If missing, navigates to the **NodeSelectionScreen**.
+  2. Checks if a user profile (`PROFILE`) is already present:
+     - If present, navigates directly to the **Nostrlivery** screen.
+
+- **Code**:
+  ```typescript
+  storageService.areValuesPresent(StoredKey.NODE_NPUB).then((isPresent) => {
+      if (!isPresent) {
+          navigation.navigate("NodeSelectionScreen");
+      }
+  });
+
+  storageService.areValuesPresent(StoredKey.PROFILE).then((isPresent) => {
+      if (isPresent) {
+          navigation.navigate("Nostrlivery");
+      }
+  }).catch(e => { console.log(e) });
